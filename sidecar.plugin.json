@@ -1,0 +1,45 @@
+{
+  "id": "plugin.calendar",
+  "name": "Calendar",
+  "description": "Personal calendar events and reminders stored in the plugin's own schema.",
+  "version": "1.0.0",
+  "sidecarCompat": "^1.1.0",
+  "defaultState": "disabled",
+  "permissions": ["read", "write_personal"],
+  "storage": { "schema": true, "kv": true },
+  "extensionPoints": {
+    "nav": ["calendar-nav"],
+    "dashboardWidgets": ["calendar-summary"],
+    "aiContextProviders": ["calendar-context"]
+  },
+  "pages": [
+    {
+      "id": "calendar-home",
+      "path": "",
+      "label": "Calendar",
+      "description": "Personal calendar events and upcoming schedule."
+    }
+  ],
+  "apiRoutes": [
+    { "id": "list-events", "method": "GET", "path": "events", "requiresPermission": "read" },
+    { "id": "create-event", "method": "POST", "path": "events", "requiresPermission": "write_personal" },
+    { "id": "update-event", "method": "PATCH", "path": "events/:id", "requiresPermission": "write_personal" },
+    { "id": "delete-event", "method": "DELETE", "path": "events/:id", "requiresPermission": "write_personal" },
+    { "id": "import-legacy", "method": "POST", "path": "import-legacy", "requiresPermission": "write_personal" }
+  ],
+  "extensions": {
+    "nav": [
+      { "id": "calendar-nav", "label": "Calendar", "href": "/p/plugin.calendar" }
+    ],
+    "dashboardWidgets": [
+      {
+        "id": "calendar-summary",
+        "label": "Calendar",
+        "description": "Your next five upcoming events.",
+        "placement": "main",
+        "span": 1,
+        "requiresPermission": "read"
+      }
+    ]
+  }
+}
