@@ -53,7 +53,8 @@ const REMINDER_OPTIONS: readonly { value: string; label: string }[] = [
     { value: '1440', label: '1 day before' },
 ];
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+/** Monday-first, matching the month grid below. */
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -199,8 +200,6 @@ const localTimeZone = (): string => {
 /* -------------------------------------------------------------------------- */
 
 const iconProps = {
-    width: 16,
-    height: 16,
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
@@ -211,37 +210,37 @@ const iconProps = {
 };
 
 const ChevronLeftIcon = () => (
-    <svg {...iconProps}><path d="m15 18-6-6 6-6" /></svg>
+    <svg width={16} height={16} {...iconProps}><path d="m15 18-6-6 6-6" /></svg>
 );
 const ChevronRightIcon = () => (
-    <svg {...iconProps}><path d="m9 18 6-6-6-6" /></svg>
+    <svg width={16} height={16} {...iconProps}><path d="m9 18 6-6-6-6" /></svg>
 );
 const PlusIcon = () => (
-    <svg {...iconProps}><path d="M12 5v14M5 12h14" /></svg>
+    <svg width={16} height={16} {...iconProps}><path d="M12 5v14M5 12h14" /></svg>
 );
 const CalendarIcon = () => (
-    <svg {...iconProps}>
+    <svg width={16} height={16} {...iconProps}>
         <rect x="3" y="5" width="18" height="16" rx="2" />
         <path d="M8 3v4M16 3v4M3 11h18" />
     </svg>
 );
 const ClockIcon = () => (
-    <svg {...iconProps}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+    <svg width={16} height={16} {...iconProps}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
 );
 const MapPinIcon = () => (
-    <svg {...iconProps}><path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+    <svg width={16} height={16} {...iconProps}><path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" /></svg>
 );
 const TrashIcon = () => (
-    <svg {...iconProps}><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg>
+    <svg width={16} height={16} {...iconProps}><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6" /></svg>
 );
 const CloseIcon = () => (
-    <svg {...iconProps}><path d="M6 6l12 12M18 6L6 18" /></svg>
+    <svg width={16} height={16} {...iconProps}><path d="M6 6l12 12M18 6L6 18" /></svg>
 );
 const ImportIcon = () => (
-    <svg {...iconProps}><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>
+    <svg width={16} height={16} {...iconProps}><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>
 );
 const PencilIcon = () => (
-    <svg {...iconProps}><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+    <svg width={16} height={16} {...iconProps}><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
 );
 
 /* -------------------------------------------------------------------------- */
@@ -308,175 +307,199 @@ const EventForm = ({ form, busy, error, onChange, onSave, onCancel, onDelete }: 
     const labelClass = 'flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-zinc-500';
     const canSave = form.title.trim().length > 0 && !busy;
 
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape' && !busy) onCancel();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [busy, onCancel]);
+
     return (
-        <form
-            className="app-panel flex flex-col gap-3 p-4"
-            data-calendar-form={form.mode}
-            onSubmit={event => {
-                event.preventDefault();
-                if (canSave) onSave();
+        <div
+            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 sm:items-center"
+            onClick={event => {
+                if (event.target === event.currentTarget && !busy) onCancel();
             }}
         >
-            <div className="flex items-start justify-between gap-2">
-                <div>
-                    <p className="app-eyebrow">{form.mode === 'edit' ? 'Edit event' : 'New event'}</p>
-                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                        {form.mode === 'edit' ? form.title || 'Untitled event' : 'Add to your calendar'}
-                    </h3>
-                </div>
-                <button
-                    type="button"
-                    onClick={onCancel}
-                    aria-label="Close event form"
-                    className="app-secondary-button text-xs"
-                    style={{ minHeight: '2rem', padding: '0.25rem 0.5rem' }}
-                    data-calendar-form-close
-                >
-                    <CloseIcon />
-                </button>
-            </div>
-
-            <label className={labelClass}>
-                Title
-                <input
-                    value={form.title}
-                    onChange={event => onChange({ title: event.target.value })}
-                    maxLength={MAX_TITLE}
-                    required
-                    autoFocus
-                    placeholder="Event title"
-                    className={fieldClass}
-                    data-calendar-form-title
-                />
-            </label>
-
-            <div className="flex items-center gap-1.5" role="group" aria-label="Event type">
-                {[
-                    { value: false, label: 'Timed' },
-                    { value: true, label: 'All day' },
-                ].map(option => (
-                    <button
-                        key={option.label}
-                        type="button"
-                        onClick={() => onChange({ isAllDay: option.value })}
-                        aria-pressed={form.isAllDay === option.value}
-                        className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                            form.isAllDay === option.value
-                                ? 'border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                                : 'border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800'
-                        }`}
-                    >
-                        {option.label}
-                    </button>
-                ))}
-            </div>
-
-            {form.isAllDay ? (
-                <label className={labelClass}>
-                    Date
-                    <input
-                        type="date"
-                        value={form.allDayDate}
-                        onChange={event => onChange({ allDayDate: event.target.value })}
-                        required
-                        className={fieldClass}
-                        data-calendar-form-date
-                    />
-                </label>
-            ) : (
-                <div className="grid gap-2 sm:grid-cols-2">
-                    <label className={labelClass}>
-                        Starts
-                        <input
-                            type="datetime-local"
-                            value={form.start}
-                            onChange={event => onChange({ start: event.target.value })}
-                            required
-                            className={fieldClass}
-                            data-calendar-form-start
-                        />
-                    </label>
-                    <label className={labelClass}>
-                        Ends
-                        <input
-                            type="datetime-local"
-                            value={form.end}
-                            onChange={event => onChange({ end: event.target.value })}
-                            required
-                            className={fieldClass}
-                            data-calendar-form-end
-                        />
-                    </label>
-                </div>
-            )}
-
-            <label className={labelClass}>
-                Location
-                <input
-                    value={form.location}
-                    onChange={event => onChange({ location: event.target.value })}
-                    maxLength={300}
-                    placeholder="Optional location"
-                    className={fieldClass}
-                    data-calendar-form-location
-                />
-            </label>
-
-            <label className={labelClass}>
-                Reminder
-                <select
-                    value={form.reminder}
-                    onChange={event => onChange({ reminder: event.target.value })}
-                    className={`${fieldClass} h-9`}
-                    data-calendar-form-reminder
-                >
-                    {REMINDER_OPTIONS.map(option => (
-                        <option key={option.value || 'none'} value={option.value}>{option.label}</option>
-                    ))}
-                </select>
-            </label>
-
-            <label className={labelClass}>
-                Notes
-                <textarea
-                    value={form.notes}
-                    onChange={event => onChange({ notes: event.target.value })}
-                    maxLength={10000}
-                    rows={3}
-                    placeholder="Optional notes"
-                    className="app-control w-full px-3 py-2 text-sm"
-                    data-calendar-form-notes
-                />
-            </label>
-
-            {error && (
-                <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-xs leading-5 text-red-700 dark:text-red-300" data-calendar-form-error>
-                    {error}
-                </p>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2">
-                <button type="submit" disabled={!canSave} className="app-primary-button text-xs" data-calendar-form-save>
-                    {busy ? 'Saving…' : form.mode === 'edit' ? 'Save changes' : 'Create event'}
-                </button>
-                <button type="button" onClick={onCancel} className="app-secondary-button text-xs" data-calendar-form-cancel>
-                    Cancel
-                </button>
-                {form.mode === 'edit' && (
+            <form
+                className="app-panel w-full max-w-lg p-5"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="calendar-form-title"
+                data-calendar-form={form.mode}
+                onSubmit={event => {
+                    event.preventDefault();
+                    if (canSave) onSave();
+                }}
+            >
+                <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <p className="app-eyebrow">{form.mode === 'edit' ? 'Edit event' : 'New event'}</p>
+                        <h3 id="calendar-form-title" className="truncate text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                            {form.mode === 'edit' ? form.title || 'Untitled event' : 'Add to your calendar'}
+                        </h3>
+                    </div>
                     <button
                         type="button"
-                        onClick={onDelete}
-                        disabled={busy}
-                        className="app-danger-button ml-auto text-xs"
-                        data-calendar-form-delete
+                        onClick={onCancel}
+                        aria-label="Close event form"
+                        className="app-secondary-button shrink-0 text-xs"
+                        data-calendar-form-close
                     >
-                        <TrashIcon /> Delete
+                        <CloseIcon />
                     </button>
-                )}
-            </div>
-        </form>
+                </div>
+
+                <div className="mt-4 flex flex-col gap-3">
+                    <label className={labelClass}>
+                        Title
+                        <input
+                            value={form.title}
+                            onChange={event => onChange({ title: event.target.value })}
+                            maxLength={MAX_TITLE}
+                            required
+                            autoFocus
+                            placeholder="Event title"
+                            className={fieldClass}
+                            data-calendar-form-title
+                        />
+                    </label>
+
+                    <div className="flex items-center gap-1.5" role="group" aria-label="Event type">
+                        {[
+                            { value: false, label: 'Timed' },
+                            { value: true, label: 'All day' },
+                        ].map(option => (
+                            <button
+                                key={option.label}
+                                type="button"
+                                onClick={() => onChange({ isAllDay: option.value })}
+                                aria-pressed={form.isAllDay === option.value}
+                                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                                    form.isAllDay === option.value
+                                        ? 'border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                                        : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'
+                                }`}
+                            >
+                                {option.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    {form.isAllDay ? (
+                        <label className={labelClass}>
+                            Date
+                            <input
+                                type="date"
+                                value={form.allDayDate}
+                                onChange={event => onChange({ allDayDate: event.target.value })}
+                                required
+                                className={fieldClass}
+                                data-calendar-form-date
+                            />
+                        </label>
+                    ) : (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                            <label className={labelClass}>
+                                Starts
+                                <input
+                                    type="datetime-local"
+                                    value={form.start}
+                                    onChange={event => onChange({ start: event.target.value })}
+                                    required
+                                    className={fieldClass}
+                                    data-calendar-form-start
+                                />
+                            </label>
+                            <label className={labelClass}>
+                                Ends
+                                <input
+                                    type="datetime-local"
+                                    value={form.end}
+                                    onChange={event => onChange({ end: event.target.value })}
+                                    required
+                                    className={fieldClass}
+                                    data-calendar-form-end
+                                />
+                            </label>
+                        </div>
+                    )}
+
+                    <label className={labelClass}>
+                        Location
+                        <input
+                            value={form.location}
+                            onChange={event => onChange({ location: event.target.value })}
+                            maxLength={300}
+                            placeholder="Optional location"
+                            className={fieldClass}
+                            data-calendar-form-location
+                        />
+                    </label>
+
+                    <label className={labelClass}>
+                        Reminder
+                        <select
+                            value={form.reminder}
+                            onChange={event => onChange({ reminder: event.target.value })}
+                            className={fieldClass}
+                            data-calendar-form-reminder
+                        >
+                            {REMINDER_OPTIONS.map(option => (
+                                <option key={option.value || 'none'} value={option.value}>{option.label}</option>
+                            ))}
+                        </select>
+                    </label>
+
+                    <label className={labelClass}>
+                        Notes
+                        <textarea
+                            value={form.notes}
+                            onChange={event => onChange({ notes: event.target.value })}
+                            maxLength={10000}
+                            rows={3}
+                            placeholder="Optional notes"
+                            className="app-control w-full px-3 py-2 text-sm"
+                            data-calendar-form-notes
+                        />
+                    </label>
+
+                    {error && (
+                        <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-xs leading-5 text-red-700 dark:text-red-300" data-calendar-form-error>
+                            {error}
+                        </p>
+                    )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        {form.mode === 'edit' && (
+                            <button
+                                type="button"
+                                onClick={onDelete}
+                                disabled={busy}
+                                className="app-danger-button text-xs"
+                                data-calendar-form-delete
+                            >
+                                <TrashIcon /> Delete
+                            </button>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button type="button" onClick={onCancel} className="app-secondary-button text-xs" data-calendar-form-cancel>
+                            Cancel
+                        </button>
+                        <button type="submit" disabled={!canSave} className="app-primary-button text-xs" data-calendar-form-save>
+                            {busy ? 'Saving…' : form.mode === 'edit' ? 'Save changes' : 'Create event'}
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
     );
 };
+
 
 /* -------------------------------------------------------------------------- */
 /* pages — full-screen calendar                                               */
@@ -486,6 +509,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
     const base = typeof apiBase === 'string' && apiBase.startsWith('/api/p/') ? apiBase : DEFAULT_API_BASE;
 
     const [view, setView] = useState<'month' | 'list'>('month');
+    const [selectedKey, setSelectedKey] = useState<string>(() => dateKey(new Date()));
     const [cursor, setCursor] = useState<Date>(() => {
         const now = new Date();
         return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -539,7 +563,8 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
 
     const monthCells = useMemo(() => {
         const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
-        const leading = first.getDay();
+        // Monday-first grid: Sunday (0) becomes the sixth trailing column.
+        const leading = (first.getDay() + 6) % 7;
         return Array.from({ length: 42 }, (_, index) => new Date(cursor.getFullYear(), cursor.getMonth(), 1 - leading + index));
     }, [cursor]);
 
@@ -549,6 +574,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
     const openCreate = (dayKey: string) => {
         setFormError(null);
         setNotice(null);
+        setSelectedKey(dayKey);
         setForm(emptyForm(dayKey));
     };
 
@@ -673,20 +699,72 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
     };
 
     return (
-        <section
-            className="app-panel flex flex-col gap-4 p-4 sm:p-5"
+        <div
+            className="space-y-6"
             data-plugin-extension="calendar-home"
             data-calendar-subpath={typeof subpath === 'string' ? subpath : ''}
         >
-            <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                <div className="flex flex-col gap-1">
-                    <p className="app-eyebrow">Calendar</p>
-                    <h2 className="app-title">Your calendar</h2>
-                    <p className="app-subtitle">
-                        Personal events and reminders, stored in this plugin’s own database schema. Only you can see them.
-                    </p>
+            {/* Compact toolbar: the host already renders the page header. */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1">
+                        <button
+                            type="button"
+                            onClick={() => shiftMonth(-1)}
+                            aria-label="Previous month"
+                            className="app-secondary-button text-xs"
+                            data-calendar-prev-month
+                        >
+                            <ChevronLeftIcon />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const now = new Date();
+                                setCursor(new Date(now.getFullYear(), now.getMonth(), 1));
+                                setSelectedKey(todayKey);
+                            }}
+                            className="app-secondary-button text-xs"
+                            data-calendar-today
+                        >
+                            Today
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => shiftMonth(1)}
+                            aria-label="Next month"
+                            className="app-secondary-button text-xs"
+                            data-calendar-next-month
+                        >
+                            <ChevronRightIcon />
+                        </button>
+                    </div>
+                    <h2
+                        className="ml-1 truncate text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
+                        data-calendar-month-label
+                    >
+                        {monthLabel}
+                    </h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1" role="group" aria-label="Calendar view">
+                        {(['month', 'list'] as const).map(option => (
+                            <button
+                                key={option}
+                                type="button"
+                                onClick={() => setView(option)}
+                                aria-pressed={view === option}
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold capitalize transition ${
+                                    view === option
+                                        ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-950'
+                                        : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'
+                                }`}
+                                data-calendar-view={option}
+                            >
+                                {option}
+                            </button>
+                        ))}
+                    </div>
                     <button
                         type="button"
                         onClick={() => { void importLegacy(); }}
@@ -694,18 +772,18 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                         className="app-secondary-button text-xs"
                         data-calendar-import
                     >
-                        <ImportIcon /> {pending === 'import' ? 'Importing…' : 'Import legacy data'}
+                        <ImportIcon /> {pending === 'import' ? 'Importing…' : 'Import legacy'}
                     </button>
                     <button
                         type="button"
-                        onClick={() => openCreate(todayKey)}
+                        onClick={() => openCreate(selectedKey)}
                         className="app-primary-button text-xs"
                         data-calendar-new
                     >
                         <PlusIcon /> New event
                     </button>
                 </div>
-            </header>
+            </div>
 
             {error && (
                 <p role="alert" data-calendar-error className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-xs leading-5 text-red-700 dark:text-red-300">
@@ -718,72 +796,19 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                 </p>
             )}
 
-            <div className="flex flex-wrap gap-4">
-                <div className="flex min-w-0 flex-col gap-3" style={{ flex: '1 1 22rem' }}>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="flex items-center gap-1">
-                            <button
-                                type="button"
-                                onClick={() => shiftMonth(-1)}
-                                aria-label="Previous month"
-                                className="app-secondary-button text-xs"
-                                style={{ minHeight: '2rem', padding: '0.25rem 0.5rem' }}
-                                data-calendar-prev-month
-                            >
-                                <ChevronLeftIcon />
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => shiftMonth(1)}
-                                aria-label="Next month"
-                                className="app-secondary-button text-xs"
-                                style={{ minHeight: '2rem', padding: '0.25rem 0.5rem' }}
-                                data-calendar-next-month
-                            >
-                                <ChevronRightIcon />
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setCursor(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}
-                                className="app-secondary-button text-[11px]"
-                                style={{ minHeight: '2rem', padding: '0.25rem 0.5rem' }}
-                                data-calendar-today
-                            >
-                                Today
-                            </button>
-                        </div>
-                        <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100" data-calendar-month-label>
-                            {monthLabel}
-                        </p>
-                        <div className="ml-auto flex items-center gap-1" role="group" aria-label="Calendar view">
-                            {(['month', 'list'] as const).map(option => (
-                                <button
-                                    key={option}
-                                    type="button"
-                                    onClick={() => setView(option)}
-                                    aria-pressed={view === option}
-                                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium capitalize transition ${
-                                        view === option
-                                            ? 'border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                                            : 'border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800'
-                                    }`}
-                                    data-calendar-view={option}
-                                >
-                                    {option}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+                <div className="min-w-0">
                     {loading ? (
-                        <p className="text-xs leading-5 text-zinc-500" data-calendar-loading>Loading events…</p>
+                        <div className="app-panel p-3 sm:p-4">
+                            <p className="text-xs leading-5 text-zinc-500" data-calendar-loading>Loading events…</p>
+                        </div>
                     ) : view === 'month' ? (
-                        <div className="overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800" data-calendar-month>
-                            <div className="grid" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
+                        <div className="app-panel p-3 sm:p-4" data-calendar-month>
+                            <div className="grid grid-cols-7 gap-1">
                                 {WEEKDAYS.map(day => (
                                     <div
                                         key={day}
-                                        className="border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 text-center text-[10px] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900"
+                                        className="pb-1 text-center text-[10px] font-semibold uppercase tracking-wider text-zinc-500"
                                     >
                                         {day}
                                     </div>
@@ -793,59 +818,66 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                                     const inMonth = cell.getMonth() === cursor.getMonth();
                                     const dayEvents = groupedByDay.get(key) ?? [];
                                     const isToday = key === todayKey;
+                                    const isSelected = key === selectedKey;
                                     return (
-                                        <div
+                                        <button
                                             key={key}
-                                            onClick={() => openCreate(key)}
-                                            className="flex cursor-pointer flex-col gap-1 border-b border-r border-zinc-200 p-1.5 align-top transition hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900"
-                                            style={{
-                                                minHeight: '5.5rem',
-                                                opacity: inMonth ? 1 : 0.45,
-                                                ...(isToday ? { boxShadow: 'inset 0 0 0 1.5px rgba(59,130,246,0.55)' } : null),
-                                            }}
+                                            type="button"
+                                            onClick={() => setSelectedKey(key)}
+                                            aria-pressed={isSelected}
+                                            aria-label={`Show events on ${formatDayLabel(key)}`}
+                                            className={`flex min-h-[3.25rem] flex-col gap-1 rounded-lg border p-1 text-left transition sm:min-h-[5.5rem] ${
+                                                isSelected
+                                                    ? 'border-blue-600 bg-blue-950/30'
+                                                    : 'border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900/60'
+                                            } ${inMonth ? '' : 'opacity-40'}`}
                                             data-calendar-day={key}
                                         >
-                                            <span className="flex items-center justify-between text-[11px] font-medium text-zinc-500">
-                                                <span className={isToday ? 'text-blue-600 dark:text-blue-400' : ''}>{cell.getDate()}</span>
-                                                <button
-                                                    type="button"
+                                            <span className="flex items-center justify-between gap-1">
+                                                {isToday ? (
+                                                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[10px] font-semibold text-white">
+                                                        {cell.getDate()}
+                                                    </span>
+                                                ) : (
+                                                    <span className="px-0.5 text-[11px] font-medium text-zinc-400">{cell.getDate()}</span>
+                                                )}
+                                                <span
+                                                    title={`Add an event on ${formatDayLabel(key)}`}
                                                     onClick={clickEvent => {
                                                         clickEvent.stopPropagation();
                                                         openCreate(key);
                                                     }}
-                                                    aria-label={`Add an event on ${formatDayLabel(key)}`}
-                                                    className="rounded p-0.5 text-zinc-400 transition hover:text-blue-600 dark:hover:text-blue-300"
+                                                    className="rounded p-0.5 text-zinc-500 transition hover:text-blue-400"
                                                     data-calendar-day-add={key}
                                                 >
                                                     <PlusIcon />
-                                                </button>
+                                                </span>
                                             </span>
-                                            {dayEvents.slice(0, 3).map(event => (
-                                                <button
+                                            {dayEvents.slice(0, 2).map(event => (
+                                                <span
                                                     key={event.id}
-                                                    type="button"
+                                                    title={event.title}
                                                     onClick={clickEvent => {
                                                         clickEvent.stopPropagation();
                                                         openEdit(event);
                                                     }}
-                                                    className="truncate rounded border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-left text-[10px] font-medium text-blue-800 dark:text-blue-200"
-                                                    title={event.title}
+                                                    className="truncate rounded bg-zinc-800 px-1 py-0.5 text-[10px] text-zinc-200"
                                                     data-calendar-chip={event.id}
                                                 >
                                                     {event.is_all_day ? '' : `${formatTime(event.starts_at)} `}
                                                     {event.title}
-                                                </button>
+                                                </span>
                                             ))}
-                                            {dayEvents.length > 3 && (
-                                                <span className="text-[10px] text-zinc-500">+{dayEvents.length - 3} more</span>
+                                            {dayEvents.length > 2 && (
+                                                <span className="px-1 text-[10px] text-zinc-500">+{dayEvents.length - 2} more</span>
                                             )}
-                                        </div>
+                                        </button>
                                     );
                                 })}
                             </div>
                         </div>
                     ) : (
-                        <div className="flex flex-col gap-2" data-calendar-list>
+                        <div className="app-panel flex flex-col gap-2 p-3 sm:p-4" data-calendar-list>
                             {events.length === 0 ? (
                                 <p className="text-xs leading-5 text-zinc-500">No events yet. Create one to get started.</p>
                             ) : (
@@ -861,7 +893,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                                                     <button
                                                         type="button"
                                                         onClick={() => openEdit(event)}
-                                                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                                                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5"
                                                         data-calendar-row={event.id}
                                                     >
                                                         <span className="w-28 shrink-0 text-[11px] tabular-nums text-zinc-500">
@@ -887,57 +919,98 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                     )}
                 </div>
 
-                <aside className="flex min-w-0 flex-col gap-3" style={{ flex: '0 1 18rem' }}>
-                    {form ? (
-                        <EventForm
-                            form={form}
-                            busy={pending === 'save' || pending === 'delete'}
-                            error={formError}
-                            onChange={changeForm}
-                            onSave={() => { void save(); }}
-                            onCancel={() => { setForm(null); setFormError(null); }}
-                            onDelete={() => { void remove(); }}
-                        />
-                    ) : (
-                        <div className="app-panel-muted flex flex-col gap-2 p-3" data-calendar-upcoming>
-                            <p className="app-eyebrow">Upcoming</p>
-                            {upcoming.length === 0 ? (
-                                <p className="text-xs leading-5 text-zinc-500">Nothing scheduled. Enjoy the quiet.</p>
-                            ) : (
-                                <ul className="flex flex-col gap-1.5">
-                                    {upcoming.slice(0, 8).map(event => (
-                                        <li key={event.id}>
-                                            <button
-                                                type="button"
-                                                onClick={() => openEdit(event)}
-                                                className="flex w-full flex-col gap-0.5 rounded-lg border border-transparent px-2 py-1.5 text-left transition hover:border-zinc-200 hover:bg-white dark:hover:border-zinc-700 dark:hover:bg-zinc-900"
-                                            >
-                                                <span className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-blue-600 dark:text-blue-400">
-                                                    <ClockIcon />
-                                                    {event.is_all_day ? 'All day' : formatTime(event.starts_at)}
-                                                    {event.all_day_date ? ` · ${event.all_day_date.slice(5)}` : ''}
-                                                </span>
-                                                <span className="truncate text-sm text-zinc-900 dark:text-zinc-100">{event.title}</span>
-                                                {event.location && (
-                                                    <span className="flex items-center gap-1 truncate text-[11px] text-zinc-500">
-                                                        <MapPinIcon /> {event.location}
-                                                    </span>
-                                                )}
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
+                <aside className="space-y-4">
+                    <div className="app-panel p-4" data-calendar-selected-day>
+                        <div className="flex items-start justify-between gap-2 border-b border-zinc-800 pb-3">
+                            <div className="flex min-w-0 flex-col gap-1">
+                                <p className="app-section-label">Selected day</p>
+                                <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100" data-calendar-selected-label>
+                                    {formatDayLabel(selectedKey)}{selectedKey === todayKey ? ' · Today' : ''}
+                                </p>
+                            </div>
                             <button
                                 type="button"
-                                onClick={() => openCreate(todayKey)}
-                                className="app-secondary-button mt-1 text-xs"
-                                data-calendar-upcoming-new
+                                onClick={() => openCreate(selectedKey)}
+                                className="app-secondary-button shrink-0 text-xs"
+                                data-calendar-selected-new
                             >
-                                <PlusIcon /> Add event
+                                <PlusIcon /> Add
                             </button>
                         </div>
-                    )}
+                        {(groupedByDay.get(selectedKey) ?? []).length === 0 ? (
+                            <div className="app-empty-state mt-3 px-3 text-xs" data-calendar-selected-empty>
+                                Nothing scheduled for this day.
+                            </div>
+                        ) : (
+                            <ul className="mt-3 flex flex-col gap-2">
+                                {(groupedByDay.get(selectedKey) ?? []).map(event => (
+                                    <li key={event.id}>
+                                        <button
+                                            type="button"
+                                            onClick={() => openEdit(event)}
+                                            className="app-panel-muted app-panel-interactive flex w-full flex-col gap-1 p-2.5 text-left"
+                                            data-calendar-selected-event={event.id}
+                                        >
+                                            <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-400">
+                                                <ClockIcon />
+                                                {eventTimeLabel(event)}
+                                            </span>
+                                            <span className="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                                                {event.title}
+                                            </span>
+                                            {event.location && (
+                                                <span className="flex items-center gap-1 truncate text-[11px] text-zinc-500">
+                                                    <MapPinIcon /> {event.location}
+                                                </span>
+                                            )}
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+
+                    <div className="app-panel p-4" data-calendar-upcoming>
+                        <div className="flex flex-col gap-1 border-b border-zinc-800 pb-3">
+                            <p className="app-section-label">Upcoming</p>
+                            <p className="text-xs text-zinc-500" data-calendar-upcoming-count>
+                                {upcoming.length === 0
+                                    ? 'Nothing scheduled.'
+                                    : `${upcoming.length} event${upcoming.length === 1 ? '' : 's'} ahead`}
+                            </p>
+                        </div>
+                        {upcoming.length === 0 ? (
+                            <div className="app-empty-state mt-3 px-3 text-xs">Nothing scheduled. Enjoy the quiet.</div>
+                        ) : (
+                            <ul className="mt-3 flex flex-col gap-1">
+                                {upcoming.slice(0, 8).map(event => (
+                                    <li key={event.id}>
+                                        <button
+                                            type="button"
+                                            onClick={() => openEdit(event)}
+                                            className="flex w-full flex-col gap-0.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5"
+                                            data-calendar-upcoming-row={event.id}
+                                        >
+                                            <span className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-blue-700 dark:text-blue-400">
+                                                <ClockIcon />
+                                                {event.is_all_day ? 'All day' : formatTime(event.starts_at)}
+                                                {event.all_day_date ? ` · ${event.all_day_date.slice(5)}` : ''}
+                                            </span>
+                                            <span className="truncate text-sm text-zinc-900 dark:text-zinc-100">{event.title}</span>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => openCreate(selectedKey)}
+                            className="app-secondary-button mt-3 w-full text-xs"
+                            data-calendar-upcoming-new
+                        >
+                            <PlusIcon /> Add event
+                        </button>
+                    </div>
                 </aside>
             </div>
 
@@ -946,7 +1019,19 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                 {events.length === 0 ? 'No events in view' : `${events.length} event${events.length === 1 ? '' : 's'} loaded`}
                 {' · '}Times shown in {localTimeZone()}
             </p>
-        </section>
+
+            {form && (
+                <EventForm
+                    form={form}
+                    busy={pending === 'save' || pending === 'delete'}
+                    error={formError}
+                    onChange={changeForm}
+                    onSave={() => { void save(); }}
+                    onCancel={() => { setForm(null); setFormError(null); }}
+                    onDelete={() => { void remove(); }}
+                />
+            )}
+        </div>
     );
 };
 
@@ -988,7 +1073,7 @@ export const CalendarSummaryWidget = ({ accountDisplayName }: WidgetProps) => {
         <section className="app-panel flex h-full flex-col gap-2 p-4" data-plugin-extension="calendar-summary">
             <header className="flex flex-col gap-0.5">
                 <p className="app-eyebrow">Calendar</p>
-                <h3 className="app-title">Next up</h3>
+                <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Next up</h3>
             </header>
             {failed ? (
                 <p className="app-subtitle">Your calendar is unavailable right now.</p>
