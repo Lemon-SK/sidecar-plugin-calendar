@@ -15,7 +15,8 @@
  * Every data call is same-origin `fetch` against `/api/p/plugin.calendar/...`, i.e. this plugin's own `server.ts` behind
  * the host's permission gate. The server scopes each query to the signed-in user, so the page never sends a user id.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 /* -------------------------------------------------------------------------- */
 /* Shapes                                                                     */
@@ -97,7 +98,9 @@ const call = async (url: string, init?: RequestInit): Promise<unknown> => {
         cache: 'no-store',
         headers: { accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}), ...init?.headers },
     });
-    return response.json().catch(() => null) as Promise<unknown>;
+    const body: unknown = await response.json();
+    if (!isRecord(body) || (!response.ok && typeof body.error !== 'string')) throw new Error('unavailable');
+    return body;
 };
 
 const ERROR_COPY: Readonly<Record<string, string>> = Object.freeze({
@@ -302,31 +305,54 @@ type EventFormProps = {
     onDelete: () => void;
 };
 
-const EventForm = ({ form, busy, error, onChange, onSave, onCancel, onDelete }: EventFormProps) => {
-    const fieldClass = 'app-control h-9 w-full px-3 text-sm';
-    const labelClass = 'flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-zinc-500';
-    const canSave = form.title.trim().length > 0 && !busy;
-
+// Native modality keeps focus inside the editor and makes the page inert.
+const EditorDialog = ({ labelledBy, busy, dismiss, children }: {
+    labelledBy: string;
+    busy: boolean;
+    dismiss: () => void;
+    children: ReactNode;
+}) => {
+    const ref = useRef<HTMLDialogElement>(null);
     useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape' && !busy) onCancel();
+        const dialog = ref.current!;
+        const opener = document.activeElement;
+        dialog.showModal();
+        dialog.querySelector<HTMLElement>('input, button[data-cancel]')?.focus();
+        return () => {
+            dialog.close();
+            if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
         };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [busy, onCancel]);
+    }, []);
 
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 sm:items-center"
-            onClick={event => {
-                if (event.target === event.currentTarget && !busy) onCancel();
-            }}
+        <dialog
+            ref={ref}
+            aria-labelledby={labelledBy}
+            aria-busy={busy}
+            className="fixed inset-0 w-full bg-black/70 p-4 backdrop-blur-sm"
+            style={{ height: '100dvh', maxHeight: 'none', maxWidth: 'none', color: 'inherit', overscrollBehavior: 'contain' }}
+            onCancel={event => { event.preventDefault(); if (!busy) dismiss(); }}
+            onClick={event => { if (!busy && event.target === event.currentTarget) dismiss(); }}
         >
+            <div className="flex h-full items-center justify-center" style={{ pointerEvents: 'none' }}>
+                <div className="app-panel w-full max-w-lg overflow-y-auto p-5"
+                    style={{ maxHeight: '100%', pointerEvents: 'auto', overscrollBehavior: 'contain', overflowWrap: 'anywhere' }}>
+                    <fieldset className="min-w-0" disabled={busy}>{children}</fieldset>
+                </div>
+            </div>
+        </dialog>
+    );
+};
+
+const EventForm = ({ form, busy, error, onChange, onSave, onCancel, onDelete }: EventFormProps) => {
+    const fieldClass = 'app-control h-10 min-w-0 w-full px-3 text-sm';
+    const labelClass = 'flex flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-zinc-400';
+    const [confirmDelete, setConfirmDelete] = useState(false);
+    const canSave = form.title.trim().length > 0 && !busy && !confirmDelete;
+
+    return (
+        <EditorDialog labelledBy="calendar-form-title" busy={busy} dismiss={onCancel}>
             <form
-                className="app-panel w-full max-w-lg p-5"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="calendar-form-title"
                 data-calendar-form={form.mode}
                 onSubmit={event => {
                     event.preventDefault();
@@ -335,7 +361,7 @@ const EventForm = ({ form, busy, error, onChange, onSave, onCancel, onDelete }: 
             >
                 <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 flex-col gap-1">
-                        <p className="app-eyebrow">{form.mode === 'edit' ? 'Edit event' : 'New event'}</p>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">{form.mode === 'edit' ? 'Edit event' : 'New event'}</p>
                         <h3 id="calendar-form-title" className="truncate text-base font-semibold text-zinc-900 dark:text-zinc-100">
                             {form.mode === 'edit' ? form.title || 'Untitled event' : 'Add to your calendar'}
                         </h3>
@@ -343,8 +369,9 @@ const EventForm = ({ form, busy, error, onChange, onSave, onCancel, onDelete }: 
                     <button
                         type="button"
                         onClick={onCancel}
+                        disabled={busy}
                         aria-label="Close event form"
-                        className="app-secondary-button shrink-0 text-xs"
+                        className="app-secondary-button app-touch-target shrink-0"
                         data-calendar-form-close
                     >
                         <CloseIcon />
@@ -359,7 +386,7 @@ const EventForm = ({ form, busy, error, onChange, onSave, onCancel, onDelete }: 
                             onChange={event => onChange({ title: event.target.value })}
                             maxLength={MAX_TITLE}
                             required
-                            autoFocus
+
                             placeholder="Event title"
                             className={fieldClass}
                             data-calendar-form-title
@@ -376,7 +403,7 @@ const EventForm = ({ form, busy, error, onChange, onSave, onCancel, onDelete }: 
                                 type="button"
                                 onClick={() => onChange({ isAllDay: option.value })}
                                 aria-pressed={form.isAllDay === option.value}
-                                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                                className={`app-touch-target rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                                     form.isAllDay === option.value
                                         ? 'border-blue-500/40 bg-blue-500/10 text-blue-700 dark:text-blue-300'
                                         : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'
@@ -477,26 +504,26 @@ const EventForm = ({ form, busy, error, onChange, onSave, onCancel, onDelete }: 
                         {form.mode === 'edit' && (
                             <button
                                 type="button"
-                                onClick={onDelete}
+                                onClick={() => confirmDelete ? onDelete() : setConfirmDelete(true)}
                                 disabled={busy}
-                                className="app-danger-button text-xs"
+                                className="app-danger-button app-touch-target"
                                 data-calendar-form-delete
                             >
-                                <TrashIcon /> Delete
+                                <TrashIcon /> {confirmDelete ? 'Confirm deletion' : 'Delete'}
                             </button>
                         )}
                     </div>
-                    <div className="flex items-center gap-2">
-                        <button type="button" onClick={onCancel} className="app-secondary-button text-xs" data-calendar-form-cancel>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button type="button" disabled={busy} onClick={() => confirmDelete ? setConfirmDelete(false) : onCancel()} className="app-secondary-button app-touch-target" data-calendar-form-cancel>
                             Cancel
                         </button>
-                        <button type="submit" disabled={!canSave} className="app-primary-button text-xs" data-calendar-form-save>
-                            {busy ? 'Saving…' : form.mode === 'edit' ? 'Save changes' : 'Create event'}
+                        <button type="submit" disabled={!canSave} className="app-primary-button app-touch-target" data-calendar-form-save>
+                            {busy ? (confirmDelete ? 'Deleting…' : 'Saving…') : form.mode === 'edit' ? 'Save changes' : 'Create event'}
                         </button>
                     </div>
                 </div>
             </form>
-        </div>
+        </EditorDialog>
     );
 };
 
@@ -523,25 +550,34 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
     const [formError, setFormError] = useState<string | null>(null);
 
     /** Loads the viewed month (plus a leading month for the grid's spill-over days) and every later event. */
+    const loadVersion = useRef(0);
+    const [loadFailed, setLoadFailed] = useState(false);
     const load = useCallback(async () => {
+        const version = ++loadVersion.current;
         setLoading(true);
+        setLoadFailed(false);
         setError(null);
         try {
             const windowStart = new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1);
             const query = `?from=${encodeURIComponent(windowStart.toISOString())}`;
             const parsed = parseItems(await call(`${base}/events${query}`));
+            if (version !== loadVersion.current) return;
             setEvents(parsed.items);
             const copy = errorCopy(parsed.error);
-            if (copy) setError(copy);
+            if (copy) { setLoadFailed(true); setError(copy); }
         } catch {
-            setError(ERROR_COPY.unavailable);
+            if (version === loadVersion.current) {
+                setLoadFailed(true);
+                setError(ERROR_COPY.unavailable);
+            }
         } finally {
-            setLoading(false);
+            if (version === loadVersion.current) setLoading(false);
         }
     }, [base, cursor]);
 
     useEffect(() => {
         void load();
+        return () => { loadVersion.current++; };
     }, [load]);
 
     const upcoming = useMemo(
@@ -695,7 +731,9 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
     };
 
     const shiftMonth = (offset: number) => {
-        setCursor(current => new Date(current.getFullYear(), current.getMonth() + offset, 1));
+        const next = new Date(cursor.getFullYear(), cursor.getMonth() + offset, 1);
+        setCursor(next);
+        setSelectedKey(dateKey(next));
     };
 
     return (
@@ -704,7 +742,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
             data-plugin-extension="calendar-home"
             data-calendar-subpath={typeof subpath === 'string' ? subpath : ''}
         >
-            {/* Compact toolbar: the host already renders the page header. */}
+            {/* Personal writes are permitted for viewers. The shared-write visibility hook would hide their calendar actions. */}
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <div className="flex items-center gap-1">
@@ -712,7 +750,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                             type="button"
                             onClick={() => shiftMonth(-1)}
                             aria-label="Previous month"
-                            className="app-secondary-button text-xs"
+                            className="app-secondary-button app-touch-target"
                             data-calendar-prev-month
                         >
                             <ChevronLeftIcon />
@@ -724,7 +762,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                                 setCursor(new Date(now.getFullYear(), now.getMonth(), 1));
                                 setSelectedKey(todayKey);
                             }}
-                            className="app-secondary-button text-xs"
+                            className="app-secondary-button app-touch-target"
                             data-calendar-today
                         >
                             Today
@@ -733,14 +771,14 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                             type="button"
                             onClick={() => shiftMonth(1)}
                             aria-label="Next month"
-                            className="app-secondary-button text-xs"
+                            className="app-secondary-button app-touch-target"
                             data-calendar-next-month
                         >
                             <ChevronRightIcon />
                         </button>
                     </div>
                     <h2
-                        className="ml-1 truncate text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
+                        aria-live="polite" className="ml-1 truncate text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
                         data-calendar-month-label
                     >
                         {monthLabel}
@@ -754,7 +792,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                                 type="button"
                                 onClick={() => setView(option)}
                                 aria-pressed={view === option}
-                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold capitalize transition ${
+                                className={`app-touch-target rounded-lg border px-2.5 py-1 text-[11px] font-semibold capitalize transition ${
                                     view === option
                                         ? 'border-zinc-900 bg-zinc-900 text-white dark:border-white dark:bg-white dark:text-zinc-950'
                                         : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'
@@ -769,7 +807,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                         type="button"
                         onClick={() => { void importLegacy(); }}
                         disabled={pending !== null}
-                        className="app-secondary-button text-xs"
+                        className="app-secondary-button app-touch-target"
                         data-calendar-import
                     >
                         <ImportIcon /> {pending === 'import' ? 'Importing…' : 'Import legacy'}
@@ -777,7 +815,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                     <button
                         type="button"
                         onClick={() => openCreate(selectedKey)}
-                        className="app-primary-button text-xs"
+                        className="app-primary-button app-touch-target"
                         data-calendar-new
                     >
                         <PlusIcon /> New event
@@ -788,6 +826,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
             {error && (
                 <p role="alert" data-calendar-error className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-xs leading-5 text-red-700 dark:text-red-300">
                     {error}
+                    <button type="button" className="app-secondary-button app-touch-target ml-2" onClick={() => void load()}>Refresh</button>
                 </p>
             )}
             {notice && !error && (
@@ -796,19 +835,27 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                 </p>
             )}
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <div hidden={loadFailed} className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
                 <div className="min-w-0">
                     {loading ? (
                         <div className="app-panel p-3 sm:p-4">
-                            <p className="text-xs leading-5 text-zinc-500" data-calendar-loading>Loading events…</p>
+                            <p role="status" className="app-empty-state" data-calendar-loading>Loading events…</p>
                         </div>
                     ) : view === 'month' ? (
-                        <div className="app-panel p-3 sm:p-4" data-calendar-month>
+                        <div className="app-panel p-2 sm:p-4" data-calendar-month>
+                            <style>{`
+                                [data-calendar-month] { container-type: inline-size; }
+                                [data-calendar-day-add], [data-calendar-chip], [data-calendar-more] { display: none; }
+                                @container (min-width: 34rem) {
+                                    [data-calendar-day-add], [data-calendar-chip], [data-calendar-more] { display: flex; }
+                                    [data-calendar-count] { display: none; }
+                                }
+                            `}</style>
                             <div className="grid grid-cols-7 gap-1">
                                 {WEEKDAYS.map(day => (
                                     <div
                                         key={day}
-                                        className="pb-1 text-center text-[10px] font-semibold uppercase tracking-wider text-zinc-500"
+                                        className="pb-2 text-center text-[10px] font-semibold uppercase tracking-wider text-zinc-400"
                                     >
                                         {day}
                                     </div>
@@ -820,58 +867,58 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                                     const isToday = key === todayKey;
                                     const isSelected = key === selectedKey;
                                     return (
-                                        <button
+                                        <div
                                             key={key}
-                                            type="button"
-                                            onClick={() => setSelectedKey(key)}
-                                            aria-pressed={isSelected}
-                                            aria-label={`Show events on ${formatDayLabel(key)}`}
-                                            className={`flex min-h-[3.25rem] flex-col gap-1 rounded-lg border p-1 text-left transition sm:min-h-[5.5rem] ${
-                                                isSelected
-                                                    ? 'border-blue-600 bg-blue-950/30'
-                                                    : 'border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900/60'
-                                            } ${inMonth ? '' : 'opacity-40'}`}
-                                            data-calendar-day={key}
+                                            className={`relative flex min-w-0 flex-col gap-1 rounded-lg border p-1 transition ${
+                                                isSelected ? 'border-blue-600 bg-blue-950/30' : 'border-zinc-800 hover:bg-zinc-900/70'
+                                            }`}
+                                            style={{ minHeight: '3.5rem' }}
                                         >
-                                            <span className="flex items-center justify-between gap-1">
-                                                {isToday ? (
-                                                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-[10px] font-semibold text-white">
-                                                        {cell.getDate()}
-                                                    </span>
-                                                ) : (
-                                                    <span className="px-0.5 text-[11px] font-medium text-zinc-400">{cell.getDate()}</span>
-                                                )}
-                                                <span
-                                                    title={`Add an event on ${formatDayLabel(key)}`}
-                                                    onClick={clickEvent => {
-                                                        clickEvent.stopPropagation();
-                                                        openCreate(key);
-                                                    }}
-                                                    className="rounded p-0.5 text-zinc-500 transition hover:text-blue-400"
+                                            <button
+                                                type="button"
+                                                className="absolute inset-0 rounded-lg"
+                                                onClick={() => setSelectedKey(key)}
+                                                aria-pressed={isSelected}
+                                                aria-current={isToday ? 'date' : undefined}
+                                                aria-label={`${formatDayLabel(key)}, ${dayEvents.length} events`}
+                                                data-calendar-day={key}
+                                            />
+                                            <div className="pointer-events-none relative flex items-center justify-between">
+                                                <span className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-medium ${
+                                                    isToday ? 'bg-blue-600 text-white' : inMonth ? 'text-zinc-100' : 'text-zinc-400'
+                                                }`}>{cell.getDate()}</span>
+                                                <button
+                                                    type="button"
+                                                    style={{ pointerEvents: 'auto' }}
+                                                    aria-label={`Add an event on ${formatDayLabel(key)}`}
+                                                    onClick={() => openCreate(key)}
+                                                    className="rounded p-1 text-zinc-400 hover:bg-zinc-800"
                                                     data-calendar-day-add={key}
                                                 >
                                                     <PlusIcon />
+                                                </button>
+                                            </div>
+                                            {dayEvents.length > 0 && (
+                                                <span data-calendar-count className="pointer-events-none relative text-center text-[11px] font-semibold text-blue-400">
+                                                    {dayEvents.length}
                                                 </span>
-                                            </span>
+                                            )}
                                             {dayEvents.slice(0, 2).map(event => (
-                                                <span
+                                                <button
                                                     key={event.id}
+                                                    type="button"
                                                     title={event.title}
-                                                    onClick={clickEvent => {
-                                                        clickEvent.stopPropagation();
-                                                        openEdit(event);
-                                                    }}
-                                                    className="truncate rounded bg-zinc-800 px-1 py-0.5 text-[10px] text-zinc-200"
+                                                    onClick={() => openEdit(event)}
+                                                    className="relative min-w-0 rounded bg-zinc-800 px-1 py-1 text-left text-[11px] text-zinc-200 hover:bg-blue-600/30"
                                                     data-calendar-chip={event.id}
                                                 >
-                                                    {event.is_all_day ? '' : `${formatTime(event.starts_at)} `}
-                                                    {event.title}
-                                                </span>
+                                                    <span className="truncate">{event.is_all_day ? '' : `${formatTime(event.starts_at)} `}{event.title}</span>
+                                                </button>
                                             ))}
                                             {dayEvents.length > 2 && (
-                                                <span className="px-1 text-[10px] text-zinc-500">+{dayEvents.length - 2} more</span>
+                                                <span data-calendar-more className="pointer-events-none relative text-[11px] text-zinc-400">+{dayEvents.length - 2} more</span>
                                             )}
-                                        </button>
+                                        </div>
                                     );
                                 })}
                             </div>
@@ -879,11 +926,11 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                     ) : (
                         <div className="app-panel flex flex-col gap-2 p-3 sm:p-4" data-calendar-list>
                             {events.length === 0 ? (
-                                <p className="text-xs leading-5 text-zinc-500">No events yet. Create one to get started.</p>
+                                <p className="app-empty-state p-4">No events yet. Create one to get started.</p>
                             ) : (
                                 Array.from(groupedByDay.entries()).map(([key, dayEvents]) => (
                                     <div key={key} className="app-panel-muted flex flex-col gap-1.5 p-2.5">
-                                        <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                                        <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
                                             {formatDayLabel(key)}
                                             {key === todayKey ? ' · Today' : ''}
                                         </p>
@@ -893,17 +940,17 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                                                     <button
                                                         type="button"
                                                         onClick={() => openEdit(event)}
-                                                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5"
+                                                        className="app-touch-target flex w-full flex-wrap items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/5"
                                                         data-calendar-row={event.id}
                                                     >
-                                                        <span className="w-28 shrink-0 text-[11px] tabular-nums text-zinc-500">
+                                                        <span className="shrink-0 text-xs tabular-nums text-zinc-400">
                                                             {eventTimeLabel(event)}
                                                         </span>
-                                                        <span className="min-w-0 flex-1 truncate text-sm text-zinc-900 dark:text-zinc-100">
+                                                        <span className="min-w-0 flex-1 break-words text-sm text-zinc-900 dark:text-zinc-100">
                                                             {event.title}
                                                         </span>
                                                         {event.location && (
-                                                            <span className="hidden items-center gap-1 truncate text-[11px] text-zinc-500 sm:flex" style={{ maxWidth: '10rem' }}>
+                                                            <span className="hidden min-w-0 items-center gap-1 text-xs text-zinc-400 sm:flex" style={{ maxWidth: '35%', overflowWrap: 'anywhere' }}>
                                                                 <MapPinIcon /> {event.location}
                                                             </span>
                                                         )}
@@ -919,19 +966,19 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                     )}
                 </div>
 
-                <aside className="space-y-4">
+                <aside hidden={loading} className="min-w-0 space-y-4">
                     <div className="app-panel p-4" data-calendar-selected-day>
-                        <div className="flex items-start justify-between gap-2 border-b border-zinc-800 pb-3">
+                        <div className="flex items-start justify-between gap-2 border-b border-zinc-800 pb-2">
                             <div className="flex min-w-0 flex-col gap-1">
-                                <p className="app-section-label">Selected day</p>
-                                <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100" data-calendar-selected-label>
+                                <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Selected day</p>
+                                <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100" data-calendar-selected-label>
                                     {formatDayLabel(selectedKey)}{selectedKey === todayKey ? ' · Today' : ''}
                                 </p>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => openCreate(selectedKey)}
-                                className="app-secondary-button shrink-0 text-xs"
+                                className="app-secondary-button app-touch-target shrink-0"
                                 data-calendar-selected-new
                             >
                                 <PlusIcon /> Add
@@ -948,18 +995,18 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                                         <button
                                             type="button"
                                             onClick={() => openEdit(event)}
-                                            className="app-panel-muted app-panel-interactive flex w-full flex-col gap-1 p-2.5 text-left"
+                                            className="app-panel-muted app-panel-interactive flex w-full min-w-0 flex-col gap-1 p-2.5 text-left"
                                             data-calendar-selected-event={event.id}
                                         >
                                             <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-400">
                                                 <ClockIcon />
                                                 {eventTimeLabel(event)}
                                             </span>
-                                            <span className="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                                            <span className="block break-words text-sm font-medium text-zinc-900 dark:text-zinc-100">
                                                 {event.title}
                                             </span>
                                             {event.location && (
-                                                <span className="flex items-center gap-1 truncate text-[11px] text-zinc-500">
+                                                <span className="flex min-w-0 items-center gap-1 text-xs text-zinc-400" style={{ overflowWrap: 'anywhere' }}>
                                                     <MapPinIcon /> {event.location}
                                                 </span>
                                             )}
@@ -971,9 +1018,9 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                     </div>
 
                     <div className="app-panel p-4" data-calendar-upcoming>
-                        <div className="flex flex-col gap-1 border-b border-zinc-800 pb-3">
-                            <p className="app-section-label">Upcoming</p>
-                            <p className="text-xs text-zinc-500" data-calendar-upcoming-count>
+                        <div className="flex flex-col gap-1 border-b border-zinc-800 pb-2">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Upcoming</p>
+                            <p className="text-xs text-zinc-400" data-calendar-upcoming-count>
                                 {upcoming.length === 0
                                     ? 'Nothing scheduled.'
                                     : `${upcoming.length} event${upcoming.length === 1 ? '' : 's'} ahead`}
@@ -1005,7 +1052,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                         <button
                             type="button"
                             onClick={() => openCreate(selectedKey)}
-                            className="app-secondary-button mt-3 w-full text-xs"
+                            className="app-secondary-button app-touch-target mt-3 w-full"
                             data-calendar-upcoming-new
                         >
                             <PlusIcon /> Add event
@@ -1014,7 +1061,7 @@ export const CalendarPage = ({ subpath, apiBase = DEFAULT_API_BASE }: PageProps)
                 </aside>
             </div>
 
-            <p className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+            <p className="flex items-center gap-1.5 text-[11px] text-zinc-400">
                 <CalendarIcon />
                 {events.length === 0 ? 'No events in view' : `${events.length} event${events.length === 1 ? '' : 's'} loaded`}
                 {' · '}Times shown in {localTimeZone()}
@@ -1070,17 +1117,17 @@ export const CalendarSummaryWidget = ({ accountDisplayName }: WidgetProps) => {
         : 'you';
 
     return (
-        <section className="app-panel flex h-full flex-col gap-2 p-4" data-plugin-extension="calendar-summary">
+        <section className="app-panel flex h-full min-w-0 flex-col gap-3 p-4" style={{ overflowWrap: 'anywhere' }} data-plugin-extension="calendar-summary">
             <header className="flex flex-col gap-0.5">
-                <p className="app-eyebrow">Calendar</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Calendar</p>
                 <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Next up</h3>
             </header>
             {failed ? (
-                <p className="app-subtitle">Your calendar is unavailable right now.</p>
+                <p role="alert" className="text-sm text-zinc-400">Your calendar is unavailable right now.</p>
             ) : items === null ? (
-                <p className="app-subtitle" data-calendar-summary-loading>Loading…</p>
+                <p role="status" className="text-sm text-zinc-400" data-calendar-summary-loading>Loading…</p>
             ) : items.length === 0 ? (
-                <p className="app-subtitle" data-calendar-summary-empty>Nothing scheduled for {who}.</p>
+                <p className="text-sm text-zinc-400" data-calendar-summary-empty>Nothing scheduled for {who}.</p>
             ) : (
                 <ul className="flex flex-col gap-1.5" data-calendar-summary-list>
                     {items.map(event => {
@@ -1090,7 +1137,7 @@ export const CalendarSummaryWidget = ({ accountDisplayName }: WidgetProps) => {
                                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" aria-hidden />
                                 <span className="min-w-0 flex-1">
                                     <span className="block truncate text-xs font-medium text-zinc-900 dark:text-zinc-100">{event.title}</span>
-                                    <span className="block truncate text-[10px] text-zinc-500">
+                                    <span className="block truncate text-[10px] text-zinc-400">
                                         {day ? formatDayLabel(day) : ''}
                                         {event.is_all_day ? ' · All day' : event.starts_at ? ` · ${formatTime(event.starts_at)}` : ''}
                                     </span>
