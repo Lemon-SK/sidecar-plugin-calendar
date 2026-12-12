@@ -2,7 +2,7 @@
   "id": "plugin.calendar",
   "name": "Calendar",
   "description": "Personal calendar events and reminders stored in the plugin's own schema.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "sidecarCompat": "^1.1.0",
   "defaultState": "disabled",
   "permissions": ["read", "write_personal"],
@@ -29,7 +29,12 @@
   ],
   "extensions": {
     "nav": [
-      { "id": "calendar-nav", "label": "Calendar", "href": "/p/plugin.calendar" }
+      {
+        "id": "calendar-nav",
+        "label": "Calendar",
+        "href": "/p/plugin.calendar",
+        "icon": "assets/nav-icon.svg"
+      }
     ],
     "dashboardWidgets": [
       {
